@@ -1,0 +1,190 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2867
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 <!DOCTYPE html>\
+<html lang="en">\
+<head>\
+<meta charset="UTF-8">\
+<title>Advanced Crime Dashboard</title>\
+<meta name="viewport" content="width=device-width, initial-scale=1.0">\
+\
+<script src="https://cdn.jsdelivr.net/npm/papaparse"></script>\
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>\
+\
+<style>\
+body \{ font-family: Arial; background:#f6f7fb; padding:20px; \}\
+h1 \{ margin-bottom:5px; \}\
+.card \{ background:white; padding:15px; border-radius:8px; box-shadow:0 2px 5px rgba(0,0,0,0.1); \}\
+.row \{ display:flex; gap:20px; flex-wrap:wrap; margin-top:15px;\}\
+table \{ width:100%; border-collapse:collapse; background:white; margin-top:20px;\}\
+th,td \{ border:1px solid #ddd; padding:6px;\}\
+tr.highlight \{ background:#fff3b0;\}\
+.error \{ background:#ffe5e5; padding:10px; margin-bottom:10px;\}\
+</style>\
+</head>\
+\
+<body>\
+\
+<h1>Baltimore Crime Dashboard</h1>\
+<p>Interactive analytics with filters, insights, and export</p>\
+\
+<div id="error" class="error" style="display:none"></div>\
+\
+<input type="file" id="upload">\
+<p id="info"></p>\
+\
+<div class="row">\
+<input id="search" placeholder="Search...">\
+<input type="date" id="startDate">\
+<input type="date" id="endDate">\
+<button onclick="exportCSV()">Export CSV</button>\
+</div>\
+\
+<div id="kpis" class="row"></div>\
+\
+<div class="row">\
+<canvas id="bar"></canvas>\
+<canvas id="line"></canvas>\
+<canvas id="pie"></canvas>\
+</div>\
+\
+<table id="table"></table>\
+\
+<div class="card">\
+<h3>Insights</h3>\
+<ul id="insights"></ul>\
+</div>\
+\
+<script>\
+let data=[], filtered=[], dateColumn=null;\
+const COLORS=["#4e79a7","#f28e2b","#e15759","#76b7b2","#59a14f","#edc948","#b07aa1"];\
+\
+document.getElementById("upload").addEventListener("change", e=>\{\
+Papa.parse(e.target.files[0],\{\
+header:true,\
+skipEmptyLines:true,\
+complete:r=>\{\
+let cols=r.meta.fields||[];\
+if(!cols.includes("Description"))\{\
+showError("Missing required column: Description");\
+return;\
+\}\
+data=r.data;\
+filtered=data;\
+dateColumn=cols.find(c=>c.toLowerCase().includes("date"));\
+document.getElementById("info").innerText=`Loaded $\{data.length\} rows and $\{cols.length\} columns`;\
+update();\
+\}\
+\})\
+\});\
+\
+function showError(msg)\{\
+let e=document.getElementById("error");\
+e.style.display="block";\
+e.innerText=msg;\
+\}\
+\
+document.getElementById("search").addEventListener("input", update);\
+document.getElementById("startDate").addEventListener("change", update);\
+document.getElementById("endDate").addEventListener("change", update);\
+\
+function update()\{\
+let s=document.getElementById("search").value.toLowerCase();\
+let start=document.getElementById("startDate").value;\
+let end=document.getElementById("endDate").value;\
+\
+filtered=data.filter(r=>\{\
+let match=JSON.stringify(r).toLowerCase().includes(s);\
+let matchDate=true;\
+\
+if(dateColumn)\{\
+let d=new Date(r[dateColumn]);\
+if(start && d<new Date(start)) matchDate=false;\
+if(end && d>new Date(end)) matchDate=false;\
+\}\
+\
+return match && matchDate;\
+\});\
+\
+render();\
+\}\
+\
+function getCrimeData()\{\
+let map=\{\};\
+filtered.forEach(r=>\{\
+let k=r.Description;\
+if(k) map[k]=(map[k]||0)+1;\
+\});\
+return Object.entries(map).map(([k,v],i)=>(\{name:k,value:v,color:COLORS[i%COLORS.length]\}));\
+\}\
+\
+let bar,line,pie;\
+\
+function render()\{\
+let cd=getCrimeData();\
+let labels=cd.map(d=>d.name);\
+let values=cd.map(d=>d.value);\
+let colors=cd.map(d=>d.color);\
+\
+document.getElementById("kpis").innerHTML=\
+`<div class='card'>Total: $\{filtered.length\}</div>\
+<div class='card'>Crime Types: $\{cd.length\}</div>`;\
+\
+if(bar) bar.destroy();\
+if(line) line.destroy();\
+if(pie) pie.destroy();\
+\
+bar=new Chart(document.getElementById("bar"),\{\
+type:"bar",\
+data:\{labels,datasets:[\{data:values,backgroundColor:colors\}]\}\
+\});\
+\
+line=new Chart(document.getElementById("line"),\{\
+type:"line",\
+data:\{labels,datasets:[\{data:values,borderColor:"#4e79a7"\}]\}\
+\});\
+\
+pie=new Chart(document.getElementById("pie"),\{\
+type:"pie",\
+data:\{labels,datasets:[\{data:values,backgroundColor:colors\}]\}\
+\});\
+\
+renderTable();\
+renderInsights(cd);\
+\}\
+\
+function renderTable()\{\
+let t="<tr>"+Object.keys(filtered[0]||\{\}).map(k=>`<th>$\{k\}</th>`).join("")+"</tr>";\
+let s=document.getElementById("search").value.toLowerCase();\
+\
+filtered.slice(0,50).forEach(r=>\{\
+let h=JSON.stringify(r).toLowerCase().includes(s);\
+t+=`<tr class='$\{h?"highlight":""\}'>`+\
+Object.values(r).map(v=>`<td>$\{v\}</td>`).join("")+"</tr>";\
+\});\
+document.getElementById("table").innerHTML=t;\
+\}\
+\
+function renderInsights(cd)\{\
+cd.sort((a,b)=>b.value-a.value);\
+document.getElementById("insights").innerHTML=\
+`<li>Total filtered incidents: $\{filtered.length\}</li>\
+<li>Top crime: $\{cd[0]?.name||"N/A"\}</li>`;\
+\}\
+\
+function exportCSV()\{\
+let csv=Papa.unparse(filtered);\
+let blob=new Blob([csv]);\
+let a=document.createElement("a");\
+a.href=URL.createObjectURL(blob);\
+a.download="filtered.csv";\
+a.click();\
+\}\
+</script>\
+\
+</body>\
+</html>}
